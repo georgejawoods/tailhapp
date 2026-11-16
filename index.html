@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>GOG // NET-01</title>
+    <style>
+      :root {
+        --bg-base: #111113;
+        --bg-panel: #161619;
+        --bg-item: #1b1b1f;
+        --border: #2a2a30;
+        --border-hi: #3e3e47;
+        --red: #e53d3d;
+        --red-dim: rgba(229, 61, 61, 0.16);
+        --text-hi: #ededf0;
+        --text-mid: #8e8e99;
+        --text-low: #52525c;
+        --font-mono: "JetBrains Mono", "Cascadia Mono", "Consolas", monospace;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+        font-family: var(--font-mono);
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      body {
+        background-color: var(--bg-base);
+        background-image:
+          linear-gradient(to right, rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+          linear-gradient(to bottom, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+        background-size: 24px 24px;
+        color: var(--text-hi);
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+        padding: 10px;
+        gap: 8px;
+        overflow: hidden;
+      }
+
+      .top-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        background: var(--bg-panel);
+        border: 1px solid var(--border);
+        padding: 8px 12px;
+        font-size: 11px;
+        letter-spacing: 0.5px;
+      }
+      .brand-tag { color: var(--red); font-weight: 700; }
+      .telemetry-status { color: var(--text-mid); font-size: 10px; }
+      .telemetry-status b { color: var(--text-hi); }
+
+      .module-box {
+        background: var(--bg-panel);
+        border: 1px solid var(--border);
+        display: flex;
+        flex-direction: column;
+      }
+      .module-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 6px 10px;
+        border-bottom: 1px solid var(--border);
+        font-size: 10px;
+        color: var(--text-mid);
+        letter-spacing: 0.8px;
+        text-transform: uppercase;
+      }
+
+      /* 01 // OSCILLOSCOPE & ENGAGE */
+      .scope-wrap {
+        position: relative;
+        height: 148px;
+        background:
+          linear-gradient(to right, rgba(255,255,255,0.03) 1px, transparent 1px),
+          linear-gradient(to bottom, rgba(255,255,255,0.03) 1px, transparent 1px),
+          #0d0d0f;
+        background-size: 16px 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      #scope-canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+      }
+      .engage-btn {
+        position: relative;
+        z-index: 2;
+        background: rgba(18, 18, 22, 0.92);
+        border: 1px solid var(--border-hi);
+        color: var(--text-hi);
+        padding: 15px 26px;
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+        min-width: 215px;
+        transition: all 0.15s ease;
+      }
+      .engage-btn.active {
+        background: var(--red);
+        border-color: #ff6b6b;
+        color: #ffffff;
+        box-shadow: 0 0 28px rgba(229, 61, 61, 0.35);
+      }
+      .engage-title { font-size: 13px; font-weight: 700; letter-spacing: 1.5px; }
+      .engage-timer { font-size: 18px; font-weight: 700; letter-spacing: 2px; }
+      .engage-sub {
+        font-size: 9px;
+        color: var(--text-mid);
+        max-width: 220px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .engage-btn.active .engage-sub { color: rgba(255, 255, 255, 0.85); }
+
+      /* 02 // ROUTING & TAILSCALE CONTROLS */
+      .controls-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+        padding: 8px;
+      }
+      .vst-btn {
+        background: var(--bg-item);
+        border: 1px solid var(--border);
+        color: var(--text-mid);
+        padding: 8px 6px;
+        font-size: 10px;
+        text-align: center;
+        cursor: pointer;
+        letter-spacing: 0.4px;
+        transition: all 0.12s;
+      }
+      .vst-btn.active {
+        background: var(--red);
+        border-color: var(--red);
+        color: #fff;
+        font-weight: 700;
+      }
+
+      /* 03 // SUBSCRIPTION & QUOTA */
+      .sub-tabs {
+        display: flex;
+        gap: 6px;
+        padding: 8px 8px 6px;
+        overflow-x: auto;
+      }
+      .sub-tab {
+        flex: 1;
+        min-width: 90px;
+        background: var(--bg-item);
+        border: 1px solid var(--border);
+        color: var(--text-mid);
+        padding: 6px 8px;
+        font-size: 10px;
+        cursor: pointer;
+        text-align: left;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .sub-tab.active {
+        border-color: var(--red);
+        color: var(--text-hi);
+        background: var(--red-dim);
+      }
+      .sub-tab-add {
+        flex: 0 0 36px;
+        min-width: 36px;
+        text-align: center;
+        color: var(--red);
+        font-weight: bold;
+      }
+
+      /* Встроенная панель импорта URL */
+      .import-drawer {
+        display: none;
+        gap: 6px;
+        padding: 0 8px 8px;
+      }
+      .import-drawer.open { display: flex; }
+      .import-input {
+        flex: 1;
+        background: #0d0d0f;
+        border: 1px solid var(--border-hi);
+        color: var(--text-hi);
+        padding: 7px 9px;
+        font-size: 11px;
+        outline: none;
+        user-select: text;
+      }
+      .import-input:focus { border-color: var(--red); }
+      .import-submit {
+        background: var(--red);
+        border: 1px solid var(--red);
+        color: #fff;
+        padding: 0 12px;
+        font-size: 10px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      .quota-bar-wrap {
+        padding: 4px 10px 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+      .quota-meta {
+        display: flex;
+        justify-content: space-between;
+        font-size: 10px;
+        color: var(--text-mid);
+      }
+      .slider-track {
+        height: 8px;
+        background: #0d0d0f;
+        border: 1px solid var(--border);
+        position: relative;
+      }
+      .slider-fill {
+        height: 100%;
+        background: var(--red);
+        width: 0%;
+        transition: width 0.25s;
+      }
+      .announce-box {
+        padding: 5px 10px 7px;
+        font-size: 9px;
+        color: var(--text-mid);
+        border-top: 1px dashed var(--border);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      /* 04 // NODE MATRIX */
+      .nodes-box { flex: 1; min-height: 0; }
+      .node-list { flex: 1; overflow-y: auto; }
+      .empty-state {
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 20px;
+        text-align: center;
+        color: var(--text-low);
+        font-size: 11px;
+      }
+      .node-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 10px;
+        border-bottom: 1px solid var(--border);
+        cursor: pointer;
+      }
+      .node-row.selected {
+        background: var(--red-dim);
+        border-left: 3px solid var(--red);
+      }
+      .node-left {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+      .node-idx { font-size: 10px; color: var(--text-low); flex-shrink: 0; }
+      .node-row.selected .node-idx { color: var(--red); font-weight: 700; }
+      .node-title {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text-hi);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .node-proto { font-size: 9px; color: var(--text-mid); margin-top: 2px; }
+      .node-ping { font-size: 10px; color: var(--red); flex-shrink: 0; margin-left: 8px; }
+      .act-link { color: var(--red); cursor: pointer; font-weight: 700; }
+      .header-actions { display: flex; gap: 10px; }
+    </style>
+  </head>
+  <body>
+    <div class="top-header">
+      <div><span class="brand-tag">[ GOG ]</span> // NET-01</div>
+      <div class="telemetry-status">
+        TS: <b id="ts-ip-label">100.64.0.1</b> // <b id="core-state-label">STANDBY</b>
+      </div>
+    </div>
+
+    <div class="module-box">
+      <div class="module-header">
+        <span>01 // TELEMETRY: <b id="active-proto-header" style="color:#ededf0">NO SIGNAL</b></span>
+        <span id="btn-inspect-json" class="act-link">[ JSON ]</span>
+      </div>
+      <div class="scope-wrap">
+        <canvas id="scope-canvas"></canvas>
+        <button class="engage-btn" id="btn-engage">
+          <div class="engage-title" id="engage-label">[ DISCONNECTED ]</div>
+          <div class="engage-timer" id="engage-timer">00:00:00</div>
+          <div class="engage-sub" id="engage-node-name">IMPORT SUBSCRIPTION FIRST</div>
+        </button>
+      </div>
+    </div>
+
+    <div class="module-box">
+      <div class="module-header">
+        <span>02 // ROUTING & TAILSCALE BRIDGE</span>
+        <span>TUN: 127.0.0.1:1055</span>
+      </div>
+      <div class="controls-grid">
+        <button class="vst-btn active" id="btn-ts-wl">[ TS // WL-BYPASS ]</button>
+        <button class="vst-btn active" id="btn-ru-direct">[ GEO // RU-DIRECT ]</button>
+      </div>
+    </div>
+
+    <div class="module-box">
+      <div class="module-header">
+        <span>03 // SUBSCRIPTION PROFILE</span>
+        <div class="header-actions">
+          <span class="act-link" id="btn-del-sub" style="display:none; color:#8e8e99">[ DEL ]</span>
+          <span class="act-link" id="btn-refresh-sub" style="display:none">[ SYNC ]</span>
+        </div>
+      </div>
+      <div class="sub-tabs" id="sub-tabs"></div>
+
+      <div class="import-drawer" id="import-drawer">
+        <input
+          type="text"
+          class="import-input"
+          id="import-url-input"
+          placeholder="https://... или vless://..."
+        />
+        <button class="import-submit" id="import-submit-btn">[ ADD ]</button>
+      </div>
+
+      <div class="quota-bar-wrap" id="quota-section" style="display:none">
+        <div class="quota-meta">
+          <span>QUOTA: <b id="quota-text" style="color:#ededf0">--</b></span>
+          <span>EXP: <b id="exp-text" style="color:#ededf0">--</b></span>
+        </div>
+        <div class="slider-track">
+          <div class="slider-fill" id="quota-fill"></div>
+        </div>
+      </div>
+      <div class="announce-box" id="sub-announce">
+        NO SUBSCRIPTION LOADED // CLICK [ + ] TO IMPORT
+      </div>
+    </div>
+
+    <div class="module-box nodes-box">
+      <div class="module-header">
+        <span>04 // NODE MATRIX (<b id="node-count" style="color:#ededf0">0</b>)</span>
+        <span class="act-link" id="btn-ping-all">[ TEST PING ]</span>
+      </div>
+      <div class="node-list" id="node-list"></div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
