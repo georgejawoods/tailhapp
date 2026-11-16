@@ -277,6 +277,7 @@ engageBtn.onclick = async () => {
       tailscaleOverVpn: tsOverVpn,
       ruDirect,
     });
+    await invoke("start_vpn", { configJson: JSON.stringify(lastGeneratedConfig), tsAuthKey: null });
     isConnected = true;
     engageBtn.classList.add("active");
     engageLabel.textContent = "[ ENGAGED // ONLINE ]";
@@ -291,6 +292,7 @@ engageBtn.onclick = async () => {
       engageTimer.textContent = `${h}:${m}:${s}`;
     }, 1000);
   } else {
+    await invoke("stop_vpn");
     isConnected = false;
     engageBtn.classList.remove("active");
     engageLabel.textContent = "[ DISCONNECTED ]";

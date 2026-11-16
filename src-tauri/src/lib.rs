@@ -506,12 +506,12 @@ fn build_combined_config(node: ServerNode, tailscale_over_vpn: bool, ru_direct: 
     if ru_direct {
         custom_rules.push(json!({
             "type": "field",
-            "domain": ["geosite:category-ru", "regexp:.*\\.ru$"],
+            "domain": ["domain:ru", "domain:su", "domain:xn--p1ai", "domain:yandex.net", "domain:yandex.com", "domain:vk.com", "domain:userapi.com", "domain:vk-cdn.net", "domain:mail.ru", "domain:sberbank.ru", "domain:tbank.ru", "domain:gosuslugi.ru", "regexp:.*\\.ru$"],
             "outboundTag": "direct-out"
         }));
         custom_rules.push(json!({
             "type": "field",
-            "ip": ["geoip:ru", "geoip:private"],
+            "ip": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8"],
             "outboundTag": "direct-out"
         }));
     }
@@ -528,6 +528,85 @@ fn build_combined_config(node: ServerNode, tailscale_over_vpn: bool, ru_direct: 
     config
 }
 
+static MAIN_ACTIVITY_CLASS: std::sync::OnceLock<jni::objects::GlobalRef> = std::sync::OnceLock::new();
+
+#[tauri::command]
+fn start_vpn(config_json: String, ts_auth_key: Option<String>) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        let ctx = ndk_context::android_context();
+        let vm = unsafe { jni::JavaVM::from_raw(ctx.vm().cast()) }
+            .map_err(|e| format!("Failed to get JavaVM: {e}"))?;
+        let mut env = vm
+            .attach_current_thread()
+            .map_err(|e| format!("Failed to attach thread: {e}"))?;
+        let activity = std::mem::ManuallyDrop::new(unsafe { jni::objects::JObject::from_raw(ctx.context().cast()) });
+
+        let class = env
+            .find_class("com/gogik/tailhapp/MainActivity")
+            .map_err(|e| format!("MainActivity not found: {e}"))?;
+
+        if MAIN_ACTIVITY_CLASS.get().is_none() {
+            if let Ok(global_cls) = env.new_global_ref(&class) {
+                let _ = MAIN_ACTIVITY_CLASS.set(global_cls);
+            }
+        }
+
+        let j_config = env
+            .new_string(&config_json)
+            .map_err(|e| format!("JNI new_string config error: {e}"))?;
+        let j_ts_key = env
+            .new_string(ts_auth_key.unwrap_or_default())
+            .map_err(|e| format!("JNI new_string ts_key error: {e}"))?;
+
+        env.call_static_method(
+            &class,
+            "startVpnFromRust",
+            "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)V",
+            &[
+                jni::objects::JValue::Object(&*activity),
+                jni::objects::JValue::Object(&j_config),
+                jni::objects::JValue::Object(&j_ts_key),
+            ],
+        )
+        .map_err(|e| format!("Failed to call MainActivity.startVpnFromRust: {e}"))?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn stop_vpn() -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        let ctx = ndk_context::android_context();
+        let vm = unsafe { jni::JavaVM::from_raw(ctx.vm().cast()) }
+            .map_err(|e| format!("Failed to get JavaVM: {e}"))?;
+        let mut env = vm
+            .attach_current_thread()
+            .map_err(|e| format!("Failed to attach thread: {e}"))?;
+        let context_obj = std::mem::ManuallyDrop::new(unsafe { jni::objects::JObject::from_raw(ctx.context().cast()) });
+
+        let global_cls = MAIN_ACTIVITY_CLASS
+            .get()
+            .ok_or_else(|| "MainActivity class ref not initialized".to_string())?;
+        let class_obj = global_cls.as_obj();
+        let class: &jni::objects::JClass = class_obj.into();
+
+        env.call_static_method(
+            class,
+            "stopVpnFromRust",
+            "(Landroid/content/Context;)V",
+            &[jni::objects::JValue::Object(&*context_obj)],
+        )
+        .map_err(|e| {
+            let _ = env.exception_describe();
+            let _ = env.exception_clear();
+            format!("stopVpnFromRust failed: {e}")
+        })?;
+    }
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -535,7 +614,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             fetch_subscription,
             ping_server,
-            build_combined_config
+            build_combined_config,
+            start_vpn,
+            stop_vpn
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

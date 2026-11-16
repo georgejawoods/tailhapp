@@ -19,3 +19,22 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+# Сохраняем JNI-методы, вызываемые из Rust
+-keep class com.gogik.tailhapp.MainActivity {
+    public static void startVpnFromRust(android.content.Context, java.lang.String, java.lang.String);
+    public static void stopVpnFromRust(android.content.Context);
+}
+
+# Сохраняем классы Go/gomobile и VpnService
+-keep class com.gogik.tailhapp.core.** { *; }
+-keep class go.** { *; }
+-keep class com.gogik.tailhapp.TailHappVpnService { *; }
+
+-keep class com.gogik.tailhapp.core.** { *; }
+-keep class * implements com.google.android.gms.** { *; }
+-keepclassmembers class * {
+    native <methods>;
+}
+
+-keep class netcore.** { *; }
+-keep class go.** { *; }
