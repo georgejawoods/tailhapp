@@ -33,8 +33,12 @@ class MainActivity : TauriActivity() {
         fun stopVpnFromRust(context: Context) {
             android.util.Log.i("TailHappVpnService", "stopVpnFromRust called!")
             pendingConfig = null
-            val serviceIntent = Intent(context, TailHappVpnService::class.java)
-            context.stopService(serviceIntent)
+            TailHappVpnService.stopNow(context)
+        }
+
+        @JvmStatic
+        fun isVpnRunningFromRust(): Boolean {
+            return TailHappVpnService.isRunning
         }
 
         private fun launchService(context: Context, xrayConfig: String, tsAuthKey: String) {

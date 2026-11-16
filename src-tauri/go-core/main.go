@@ -1,7 +1,10 @@
+//go:build !windows
+
 package netcore
 
 import (
 "bytes"
+"context"
 "encoding/json"
 "fmt"
 "log"
@@ -9,40 +12,36 @@ import (
 "os"
 "strings"
 "sync"
+"syscall"
+"time"
 
 "github.com/xtls/xray-core/core"
 _ "github.com/xtls/xray-core/main/distro/all"
+"tailscale.com/ipn"
 "tailscale.com/net/socks5"
 "tailscale.com/tsnet"
 )
 
 var (
-mu         sync.Mutex
-xrayServer *core.Instance
-tsServer   *tsnet.Server
-socksLn    net.Listener
+mu          sync.Mutex
+xrayServer  *core.Instance
+tsServer    *tsnet.Server
+socksLn     net.Listener
+activeTunFd int = -1
 )
 
-// StartEngine запускает Xray с переданным TUN file descriptor и (опционально) Tailscale (tsnet)
 func StartEngine(tunFd int, xrayJson string, tsStateDir string, tsAuthKey string) error {
 mu.Lock()
 defer mu.Unlock()
 
-if xrayServer != nil {
-_ = xrayServer.Close()
-xrayServer = nil
-}
-if socksLn != nil {
-_ = socksLn.Close()
-socksLn = nil
-}
-if tsServer != nil {
-oldTs := tsServer
-tsServer = nil
-go func() { _ = oldTs.Close() }()
-}
+stopLocked()
 
-// 1. Модифицируем конфиг Xray, добавляя TUN inbound от Android VpnService
+dupFd, err := syscall.Dup(tunFd)
+if err != nil {
+return fmt.Errorf("dup tunFd failed: %w", err)
+}
+activeTunFd = dupFd
+
 var configMap map[string]interface{}
 if err := json.Unmarshal([]byte(xrayJson), &configMap); err != nil {
 return fmt.Errorf("invalid xray config: %w", err)
@@ -57,7 +56,7 @@ inbounds = append(inbounds, map[string]interface{}{
 "tag":      "tun-driver",
 "protocol": "tun",
 "settings": map[string]interface{}{
-"fd":        tunFd,
+"fd":        dupFd,
 "mtu":       1500,
 "stack":     "gvisor",
 "autoRoute": false,
@@ -74,7 +73,6 @@ if err != nil {
 return fmt.Errorf("failed to marshal modified config: %w", err)
 }
 
-// 2. Загружаем конфиг и запускаем ядро Xray (основной VPN-туннель запускается первым)
 pbConfig, err := core.LoadConfig("json", bytes.NewReader(modifiedConfig))
 if err != nil {
 return fmt.Errorf("failed to load xray config: %w", err)
@@ -89,11 +87,13 @@ if err := instance.Start(); err != nil {
 return fmt.Errorf("failed to start xray: %w", err)
 }
 xrayServer = instance
-log.Println("Xray core started successfully")
+log.Println("Xray core started successfully (Build v3)")
 
-// 3. Запускаем Tailscale (tsnet) в фоне, если задан ключ или сохранён state
 cleanKey := strings.TrimSpace(tsAuthKey)
-if cleanKey != "" || hasTailscaleState(tsStateDir) {
+hasState := hasTailscaleState(tsStateDir)
+log.Printf("Tailscale check: keyProvided=%v, hasState=%v, dir=%s", cleanKey != "", hasState, tsStateDir)
+
+if cleanKey != "" || hasState {
 _ = os.Setenv("TS_NO_NETMON", "1")
 ts := &tsnet.Server{
 Dir:       tsStateDir,
@@ -105,10 +105,29 @@ Ephemeral: false,
 tsServer = ts
 
 go func() {
+log.Println("Starting Tailscale tsnet...")
 if err := ts.Start(); err != nil {
-log.Printf("Tailscale tsnet start warning (non-fatal): %v", err)
+log.Printf("Tailscale tsnet start error: %v", err)
 return
 }
+
+// Включаем приём анонсированных subnet routes (например, 192.168.1.0/24)
+if lc, err := ts.LocalClient(); err == nil {
+ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+_, err = lc.EditPrefs(ctx, &ipn.MaskedPrefs{
+Prefs: ipn.Prefs{
+RouteAll: true,
+},
+RouteAllSet: true,
+})
+cancel()
+if err != nil {
+log.Printf("Tailscale EditPrefs(RouteAll=true) warning: %v", err)
+} else {
+log.Println("Tailscale subnet routing (RouteAll=true) enabled")
+}
+}
+
 ln, err := net.Listen("tcp", "127.0.0.1:1055")
 if err != nil {
 log.Printf("Tailscale SOCKS5 listen error: %v", err)
@@ -123,10 +142,10 @@ srv := &socks5.Server{
 Dialer: ts.Dial,
 Logf:   log.Printf,
 }
-if err := srv.Serve(ln); err != nil {
-log.Printf("TS SOCKS5 serve stopped: %v", err)
-}
+_ = srv.Serve(ln)
 }()
+} else {
+log.Println("Tailscale skipped: empty AuthKey and no saved state in dir")
 }
 
 return nil
@@ -140,14 +159,14 @@ entries, err := os.ReadDir(dir)
 return err == nil && len(entries) > 0
 }
 
-// StopEngine останавливает Xray мгновенно и завершает Tailscale в фоне
-func StopEngine() {
-mu.Lock()
-defer mu.Unlock()
-
+func stopLocked() {
 if xrayServer != nil {
 _ = xrayServer.Close()
 xrayServer = nil
+}
+if activeTunFd >= 0 {
+_ = syscall.Close(activeTunFd)
+activeTunFd = -1
 }
 if socksLn != nil {
 _ = socksLn.Close()
@@ -158,5 +177,11 @@ oldTs := tsServer
 tsServer = nil
 go func() { _ = oldTs.Close() }()
 }
-log.Println("Engine stopped")
+}
+
+func StopEngine() {
+mu.Lock()
+defer mu.Unlock()
+stopLocked()
+log.Println("Engine stopped (Build v3)")
 }

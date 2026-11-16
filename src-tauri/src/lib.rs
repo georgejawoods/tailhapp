@@ -493,7 +493,7 @@ fn build_combined_config(node: ServerNode, tailscale_over_vpn: bool, ru_direct: 
         }),
         json!({
             "type": "field",
-            "ip": ["100.64.0.0/10", "fd7a:115c:a1e0::/48"],
+            "ip": ["100.64.0.0/10", "fd7a:115c:a1e0::/48", "192.168.1.0/24"],
             "outboundTag": "tailscale-net"
         }),
         json!({
@@ -528,10 +528,12 @@ fn build_combined_config(node: ServerNode, tailscale_over_vpn: bool, ru_direct: 
     config
 }
 
+#[cfg(target_os = "android")]
+#[cfg(target_os = "android")]
 static MAIN_ACTIVITY_CLASS: std::sync::OnceLock<jni::objects::GlobalRef> = std::sync::OnceLock::new();
 
 #[tauri::command]
-fn start_vpn(config_json: String, ts_auth_key: Option<String>) -> Result<(), String> {
+fn start_vpn(#[allow(unused_variables)] config_json: String, #[allow(unused_variables)] ts_auth_key: Option<String>) -> Result<(), String> {
     #[cfg(target_os = "android")]
     {
         let ctx = ndk_context::android_context();
@@ -607,6 +609,44 @@ async fn stop_vpn() -> Result<(), String> {
     Ok(())
 }
 
+#[tauri::command]
+fn get_vpn_status() -> Result<bool, String> {
+    #[cfg(target_os = "android")]
+    {
+        let ctx = ndk_context::android_context();
+        let vm = unsafe { jni::JavaVM::from_raw(ctx.vm().cast()) }
+            .map_err(|e| format!("Failed to get JavaVM: {e}"))?;
+        let mut env = vm
+            .attach_current_thread()
+            .map_err(|e| format!("Failed to attach thread: {e}"))?;
+
+        let class = if let Some(global_cls) = MAIN_ACTIVITY_CLASS.get() {
+            let obj = global_cls.as_obj();
+            unsafe { jni::objects::JClass::from_raw(obj.as_raw()) }
+        } else {
+            env.find_class("com/gogik/tailhapp/MainActivity")
+                .map_err(|e| format!("MainActivity not found: {e}"))?
+        };
+
+        let res = env.call_static_method(
+            &class,
+            "isVpnRunningFromRust",
+            "()Z",
+            &[],
+        );
+        if MAIN_ACTIVITY_CLASS.get().is_some() {
+            std::mem::forget(class);
+        }
+        let val = res.map_err(|e| {
+            let _ = env.exception_clear();
+            format!("isVpnRunningFromRust failed: {e}")
+        })?;
+        return Ok(val.z().unwrap_or(false));
+    }
+    #[cfg(not(target_os = "android"))]
+    Ok(false)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -616,8 +656,14 @@ pub fn run() {
             ping_server,
             build_combined_config,
             start_vpn,
-            stop_vpn
+            stop_vpn,
+            get_vpn_status
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
+
+
+
+
+

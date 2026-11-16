@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>GOG // NET-01</title>
+    <style>:root{--bg-base:#111113;--bg-panel:#161619;--bg-item:#1b1b1f;--border:#2a2a30;--border-hi:#3e3e47;--red:#e53d3d;--red-dim:#e53d3d29;--text-hi:#ededf0;--text-mid:#8e8e99;--text-low:#52525c;--font-mono:"JetBrains Mono", "Cascadia Mono", "Consolas", monospace}*{box-sizing:border-box;font-family:var(--font-mono);-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;margin:0;padding:0}body{background-color:var(--bg-base);color:var(--text-hi);background-image:linear-gradient(90deg,#ffffff05 1px,#0000 1px),linear-gradient(#ffffff05 1px,#0000 1px);background-size:24px 24px;flex-direction:column;gap:8px;height:100vh;padding:10px;display:flex;overflow:hidden}.top-header{background:var(--bg-panel);border:1px solid var(--border);letter-spacing:.5px;justify-content:space-between;align-items:center;padding:8px 12px;font-size:11px;display:flex}.brand-tag{color:var(--red);font-weight:700}.telemetry-status{color:var(--text-mid);font-size:10px}.telemetry-status b{color:var(--text-hi)}.module-box{background:var(--bg-panel);border:1px solid var(--border);flex-direction:column;display:flex}.module-header{border-bottom:1px solid var(--border);color:var(--text-mid);letter-spacing:.8px;text-transform:uppercase;justify-content:space-between;align-items:center;padding:6px 10px;font-size:10px;display:flex}.scope-wrap{background-color:#0d0d0f;background-image:linear-gradient(90deg,#ffffff08 1px,#0000 1px),linear-gradient(#ffffff08 1px,#0000 1px),none;background-position:0 0,0 0,0 0;background-repeat:repeat,repeat,repeat;background-size:16px 16px;background-attachment:scroll,scroll,scroll;background-origin:padding-box,padding-box,padding-box;background-clip:border-box,border-box,border-box;justify-content:center;align-items:center;height:148px;display:flex;position:relative}#scope-canvas{pointer-events:none;width:100%;height:100%;position:absolute;inset:0}.engage-btn{z-index:2;border:1px solid var(--border-hi);color:var(--text-hi);cursor:pointer;background:#121216eb;flex-direction:column;align-items:center;gap:6px;min-width:215px;padding:15px 26px;transition:all .15s;display:flex;position:relative}.engage-btn.active{background:var(--red);color:#fff;border-color:#ff6b6b;box-shadow:0 0 28px #e53d3d59}.engage-title{letter-spacing:1.5px;font-size:13px;font-weight:700}.engage-timer{letter-spacing:2px;font-size:18px;font-weight:700}.engage-sub{color:var(--text-mid);white-space:nowrap;text-overflow:ellipsis;max-width:220px;font-size:9px;overflow:hidden}.engage-btn.active .engage-sub{color:#ffffffd9}.controls-grid{grid-template-columns:1fr 1fr;gap:6px;padding:8px;display:grid}.vst-btn{background:var(--bg-item);border:1px solid var(--border);color:var(--text-mid);text-align:center;cursor:pointer;letter-spacing:.4px;padding:8px 6px;font-size:10px;transition:all .12s}.vst-btn.active{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}.sub-tabs{gap:6px;padding:8px 8px 6px;display:flex;overflow-x:auto}.sub-tab{background:var(--bg-item);border:1px solid var(--border);min-width:90px;color:var(--text-mid);cursor:pointer;text-align:left;white-space:nowrap;text-overflow:ellipsis;flex:1;padding:6px 8px;font-size:10px;overflow:hidden}.sub-tab.active{border-color:var(--red);color:var(--text-hi);background:var(--red-dim)}.sub-tab-add{text-align:center;min-width:36px;color:var(--red);flex:0 0 36px;font-weight:700}.import-drawer{gap:6px;padding:0 8px 8px;display:none}.import-drawer.open{display:flex}.import-input{border:1px solid var(--border-hi);color:var(--text-hi);-webkit-user-select:text;user-select:text;background:#0d0d0f;outline:none;flex:1;padding:7px 9px;font-size:11px}.import-input:focus{border-color:var(--red)}.import-submit{background:var(--red);border:1px solid var(--red);color:#fff;cursor:pointer;padding:0 12px;font-size:10px;font-weight:700}.quota-bar-wrap{flex-direction:column;gap:5px;padding:4px 10px 8px;display:flex}.quota-meta{color:var(--text-mid);justify-content:space-between;font-size:10px;display:flex}.slider-track{border:1px solid var(--border);background:#0d0d0f;height:8px;position:relative}.slider-fill{background:var(--red);width:0%;height:100%;transition:width .25s}.announce-box{color:var(--text-mid);border-top:1px dashed var(--border);white-space:nowrap;text-overflow:ellipsis;padding:5px 10px 7px;font-size:9px;overflow:hidden}.nodes-box{flex:1;min-height:0}.node-list{flex:1;overflow-y:auto}.empty-state{text-align:center;height:100%;color:var(--text-low);flex-direction:column;justify-content:center;align-items:center;gap:8px;padding:20px;font-size:11px;display:flex}.node-row{border-bottom:1px solid var(--border);cursor:pointer;justify-content:space-between;align-items:center;padding:10px;display:flex}.node-row.selected{background:var(--red-dim);border-left:3px solid var(--red)}.node-left{align-items:center;gap:10px;min-width:0;display:flex}.node-idx{color:var(--text-low);flex-shrink:0;font-size:10px}.node-row.selected .node-idx{color:var(--red);font-weight:700}.node-title{color:var(--text-hi);white-space:nowrap;text-overflow:ellipsis;font-size:12px;font-weight:600;overflow:hidden}.node-proto{color:var(--text-mid);margin-top:2px;font-size:9px}.node-ping{color:var(--red);flex-shrink:0;margin-left:8px;font-size:10px}.act-link{color:var(--red);cursor:pointer;font-weight:700}.header-actions{gap:10px;display:flex}</style>
+    <script type="module" crossorigin src="/assets/index-CcLa-U8d.js"></script>
+  </head>
+  <body>
+    <div class="top-header">
+      <div><span class="brand-tag">[ GOG ]</span> // NET-01</div>
+      <div class="telemetry-status">
+        TS: <b id="ts-ip-label">100.64.0.1</b> // <b id="core-state-label">STANDBY</b>
+      </div>
+    </div>
+
+    <div class="module-box">
+      <div class="module-header">
+        <span>01 // TELEMETRY: <b id="active-proto-header" style="color:#ededf0">NO SIGNAL</b></span>
+        <span id="btn-inspect-json" class="act-link">[ JSON ]</span>
+      </div>
+      <div class="scope-wrap">
+        <canvas id="scope-canvas"></canvas>
+        <button class="engage-btn" id="btn-engage">
+          <div class="engage-title" id="engage-label">[ DISCONNECTED ]</div>
+          <div class="engage-timer" id="engage-timer">00:00:00</div>
+          <div class="engage-sub" id="engage-node-name">IMPORT SUBSCRIPTION FIRST</div>
+        </button>
+      </div>
+    </div>
+
+    <div class="module-box">
+      <div class="module-header">
+        <span>02 // ROUTING & TAILSCALE BRIDGE</span>
+        <span>TUN: 127.0.0.1:1055</span>
+      </div>
+      <div class="controls-grid">
+        <button class="vst-btn active" id="btn-ts-wl">[ TS // WL-BYPASS ]</button>
+        <button class="vst-btn active" id="btn-ru-direct">[ GEO // RU-DIRECT ]</button>
+      </div>
+    </div>
+
+    <div class="module-box">
+      <div class="module-header">
+        <span>03 // SUBSCRIPTION PROFILE</span>
+        <div class="header-actions">
+          <span class="act-link" id="btn-del-sub" style="display:none; color:#8e8e99">[ DEL ]</span>
+          <span class="act-link" id="btn-refresh-sub" style="display:none">[ SYNC ]</span>
+        </div>
+      </div>
+      <div class="sub-tabs" id="sub-tabs"></div>
+
+      <div class="import-drawer" id="import-drawer">
+        <input
+          type="text"
+          class="import-input"
+          id="import-url-input"
+          placeholder="https://... или vless://..."
+        />
+        <button class="import-submit" id="import-submit-btn">[ ADD ]</button>
+      </div>
+
+      <div class="quota-bar-wrap" id="quota-section" style="display:none">
+        <div class="quota-meta">
+          <span>QUOTA: <b id="quota-text" style="color:#ededf0">--</b></span>
+          <span>EXP: <b id="exp-text" style="color:#ededf0">--</b></span>
+        </div>
+        <div class="slider-track">
+          <div class="slider-fill" id="quota-fill"></div>
+        </div>
+      </div>
+      <div class="announce-box" id="sub-announce">
+        NO SUBSCRIPTION LOADED // CLICK [ + ] TO IMPORT
+      </div>
+    </div>
+
+    <div class="module-box nodes-box">
+      <div class="module-header">
+        <span>04 // NODE MATRIX (<b id="node-count" style="color:#ededf0">0</b>)</span>
+        <span class="act-link" id="btn-ping-all">[ TEST PING ]</span>
+      </div>
+      <div class="node-list" id="node-list"></div>
+    </div>
+
+  </body>
+</html>

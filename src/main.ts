@@ -26,6 +26,7 @@ interface Subscription {
 
 const STORAGE_KEY = "gog_net01_subscriptions_v1";
 const HWID_KEY = "gog_net01_hwid_v1";
+const TS_KEY_STORAGE = "gog_net01_ts_auth_key_v1";
 
 function getDeviceHwid(): string {
   let id = localStorage.getItem(HWID_KEY);
@@ -34,6 +35,14 @@ function getDeviceHwid(): string {
     localStorage.setItem(HWID_KEY, id);
   }
   return id;
+}
+
+function getSavedTsKey(): string {
+  return localStorage.getItem(TS_KEY_STORAGE) || "";
+}
+
+function saveTsKey(key: string) {
+  localStorage.setItem(TS_KEY_STORAGE, key.trim());
 }
 
 function loadSavedSubscriptions(): Subscription[] {
@@ -49,7 +58,6 @@ function saveSubscriptions() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(subscriptions));
 }
 
-// Старт с пустого списка — всё подгружается только из импортированных подписок
 let subscriptions: Subscription[] = loadSavedSubscriptions();
 let activeSubIdx = 0;
 let selectedNodeId: string | null = subscriptions[0]?.servers[0]?.id ?? null;
@@ -73,6 +81,47 @@ const importDrawer = document.getElementById("import-drawer")!;
 const importInput = document.getElementById("import-url-input") as HTMLInputElement;
 const importSubmitBtn = document.getElementById("import-submit-btn")!;
 
+function applyConnectionUiState(active: boolean) {
+  isConnected = active;
+  if (active) {
+    engageBtn.classList.add("active");
+    engageLabel.textContent = "[ ENGAGED // ONLINE ]";
+    coreStateLabel.textContent = "ACTIVE";
+    coreStateLabel.style.color = "#e53d3d";
+    if (!timerHandle) {
+      timerHandle = window.setInterval(() => {
+        timerSec++;
+        const h = String(Math.floor(timerSec / 3600)).padStart(2, "0");
+        const m = String(Math.floor((timerSec % 3600) / 60)).padStart(2, "0");
+        const s = String(timerSec % 60).padStart(2, "0");
+        engageTimer.textContent = `${h}:${m}:${s}`;
+      }, 1000);
+    }
+  } else {
+    engageBtn.classList.remove("active");
+    engageLabel.textContent = "[ DISCONNECTED ]";
+    coreStateLabel.textContent = "STANDBY";
+    coreStateLabel.style.color = "#ededf0";
+    if (timerHandle) {
+      clearInterval(timerHandle);
+      timerHandle = null;
+    }
+    timerSec = 0;
+    engageTimer.textContent = "00:00:00";
+  }
+}
+
+async function syncNativeVpnStatus() {
+  try {
+    const running = await invoke<boolean>("get_vpn_status");
+    if (running !== isConnected) {
+      applyConnectionUiState(running);
+    }
+  } catch {
+    // ignore on desktop
+  }
+}
+
 function currentSub(): Subscription | null {
   return subscriptions[activeSubIdx] ?? null;
 }
@@ -87,7 +136,6 @@ function renderAll() {
   const sub = currentSub();
   const node = currentNode();
 
-  // Вкладки подписок
   subTabsEl.innerHTML = "";
   subscriptions.forEach((s, idx) => {
     const btn = document.createElement("button");
@@ -100,6 +148,25 @@ function renderAll() {
     };
     subTabsEl.appendChild(btn);
   });
+
+  // Кнопка настройки Tailscale Auth Key прямо в верхней панели вкладок
+  const tsKeyBtn = document.createElement("button");
+  const hasTsKey = getSavedTsKey().length > 0;
+  tsKeyBtn.className = `sub-tab ${hasTsKey ? "active" : ""}`;
+  tsKeyBtn.textContent = hasTsKey ? "[ TS-KEY: OK ]" : "[ + TS-KEY ]";
+  tsKeyBtn.title = "Задать Tailscale Auth Key для подсети 192.168.1.0/24";
+  tsKeyBtn.onclick = () => {
+    const current = getSavedTsKey();
+    const entered = prompt(
+      "Вставь Tailscale Auth Key (tskey-auth-...) для доступа к 192.168.1.0/24:",
+      current
+    );
+    if (entered !== null) {
+      saveTsKey(entered);
+      renderAll();
+    }
+  };
+  subTabsEl.appendChild(tsKeyBtn);
 
   const addBtn = document.createElement("button");
   addBtn.className = "sub-tab sub-tab-add";
@@ -114,7 +181,6 @@ function renderAll() {
   };
   subTabsEl.appendChild(addBtn);
 
-  // Метаданные выбранной подписки
   const quotaSection = document.getElementById("quota-section")!;
   const syncBtn = document.getElementById("btn-refresh-sub")!;
   const delBtn = document.getElementById("btn-del-sub")!;
@@ -135,7 +201,6 @@ function renderAll() {
       "NO SUBSCRIPTION LOADED // CLICK [ + ] TO IMPORT";
   }
 
-  // Заголовок телеметрии
   if (node) {
     engageNodeName.textContent = node.name;
     protoHeader.textContent = node.display_proto;
@@ -144,7 +209,6 @@ function renderAll() {
     protoHeader.textContent = "NO SIGNAL";
   }
 
-  // Матрица нод
   document.getElementById("node-count")!.textContent = String(sub?.servers.length ?? 0);
   nodeListEl.innerHTML = "";
 
@@ -211,7 +275,6 @@ importInput.onkeydown = (e) => {
   if (e.key === "Enter") handleImportUrl(importInput.value);
 };
 
-// Обновление текущей подписки по кнопке [ SYNC ]
 document.getElementById("btn-refresh-sub")!.onclick = async () => {
   const sub = currentSub();
   if (!sub || !sub.url) return;
@@ -236,7 +299,6 @@ document.getElementById("btn-refresh-sub")!.onclick = async () => {
   }
 };
 
-// Удаление выбранной подписки по кнопке [ DEL ]
 document.getElementById("btn-del-sub")!.onclick = () => {
   if (subscriptions.length === 0) return;
   subscriptions.splice(activeSubIdx, 1);
@@ -277,29 +339,15 @@ engageBtn.onclick = async () => {
       tailscaleOverVpn: tsOverVpn,
       ruDirect,
     });
-    await invoke("start_vpn", { configJson: JSON.stringify(lastGeneratedConfig), tsAuthKey: null });
-    isConnected = true;
-    engageBtn.classList.add("active");
-    engageLabel.textContent = "[ ENGAGED // ONLINE ]";
-    coreStateLabel.textContent = "ACTIVE";
-    coreStateLabel.style.color = "#e53d3d";
-    timerSec = 0;
-    timerHandle = window.setInterval(() => {
-      timerSec++;
-      const h = String(Math.floor(timerSec / 3600)).padStart(2, "0");
-      const m = String(Math.floor((timerSec % 3600) / 60)).padStart(2, "0");
-      const s = String(timerSec % 60).padStart(2, "0");
-      engageTimer.textContent = `${h}:${m}:${s}`;
-    }, 1000);
+    const savedKey = getSavedTsKey();
+    await invoke("start_vpn", {
+      configJson: JSON.stringify(lastGeneratedConfig),
+      tsAuthKey: savedKey.length > 0 ? savedKey : null,
+    });
+    applyConnectionUiState(true);
   } else {
     await invoke("stop_vpn");
-    isConnected = false;
-    engageBtn.classList.remove("active");
-    engageLabel.textContent = "[ DISCONNECTED ]";
-    coreStateLabel.textContent = "STANDBY";
-    coreStateLabel.style.color = "#ededf0";
-    if (timerHandle) clearInterval(timerHandle);
-    engageTimer.textContent = "00:00:00";
+    applyConnectionUiState(false);
   }
 };
 
@@ -326,7 +374,6 @@ document.getElementById("btn-inspect-json")!.onclick = () => {
   alert(JSON.stringify(lastGeneratedConfig, null, 2));
 };
 
-// Осциллограф в стиле GOG // GEN-01
 const canvas = document.getElementById("scope-canvas") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d")!;
 let phase = 0;
@@ -356,5 +403,13 @@ function drawOscilloscope() {
   requestAnimationFrame(drawOscilloscope);
 }
 
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") {
+    syncNativeVpnStatus();
+  }
+});
+
 renderAll();
 drawOscilloscope();
+syncNativeVpnStatus();
+setInterval(syncNativeVpnStatus, 2500);
