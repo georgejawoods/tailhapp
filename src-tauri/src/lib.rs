@@ -436,7 +436,12 @@ async fn ping_server(address: String, port: u16) -> Option<u32> {
 }
 
 #[tauri::command]
-fn build_combined_config(node: ServerNode, tailscale_over_vpn: bool, ru_direct: bool) -> Value {
+fn build_combined_config(
+    node: ServerNode,
+    tailscale_over_vpn: bool,
+    ru_direct: bool,
+    ts_subnets: Option<Vec<String>>,
+) -> Value {
     let mut config = if let Some(raw_json) = node.raw_xray_json {
         raw_json
     } else if let Some(uri) = node.raw_uri {
@@ -457,56 +462,72 @@ fn build_combined_config(node: ServerNode, tailscale_over_vpn: bool, ru_direct: 
 
     let primary_proxy_tag = config["outbounds"]
         .as_array()
-        .and_then(|arr| arr.first())
+        .and_then(|a| a.first())
         .and_then(|o| o.get("tag"))
         .and_then(|t| t.as_str())
         .unwrap_or("proxy")
         .to_string();
 
+    // === DNS: главный фикс. UDP через SOCKS не ходит, поэтому:
+    // - весь UDP:53 из tun перехватывается dns-out и обслуживается DNS-модулем Xray;
+    // - MagicDNS для ts.net спрашиваем ПО TCP (tsnet поддерживает DNS over TCP);
+    // - остальное — через 1.1.1.1 (UDP уйдёт в vless-прокси, он UDP умеет).
+    config["dns"] = json!({
+        "servers": [
+            { "address": "tcp://100.100.100.100", "domains": ["domain:ts.net"], "skipFallback": true },
+            "1.1.1.1"
+        ],
+        "queryStrategy": "UseIPv4"
+    });
+
     if config.get("inbounds").and_then(|v| v.as_array()).is_none() {
         config["inbounds"] = json!([]);
     }
-    if let Some(inbounds) = config["inbounds"].as_array_mut() {
-        inbounds.push(json!({
-            "tag": "ts-bootstrap-in",
-            "listen": "127.0.0.1",
-            "port": 10808,
-            "protocol": "socks",
-            "settings": { "udp": true }
-        }));
-    }
+    config["inbounds"].as_array_mut().unwrap().push(json!({
+        "tag": "ts-bootstrap-in",
+        "listen": "127.0.0.1",
+        "port": 10808,
+        "protocol": "socks",
+        "settings": { "udp": true }
+    }));
 
     if let Some(outbounds) = config["outbounds"].as_array_mut() {
+        outbounds.push(json!({ "tag": "dns-out", "protocol": "dns" }));
         outbounds.push(json!({
             "tag": "tailscale-net",
             "protocol": "socks",
             "settings": { "servers": [{ "address": "127.0.0.1", "port": 1055 }] }
         }));
-        outbounds.push(json!({ "tag": "direct-out", "protocol": "freedom" }));
+        outbounds.push(json!({
+            "tag": "direct-out",
+            "protocol": "freedom",
+            "settings": { "domainStrategy": "UseIP" } // резолв через DNS Xray, а не системный (на Android он ломается)
+        }));
+    }
+
+    let mut ts_ips = vec!["100.64.0.0/10".to_string(), "fd7a:115c:a1e0::/48".to_string()];
+    match ts_subnets {
+        Some(list) if !list.is_empty() => ts_ips.extend(list),
+        _ => ts_ips.push("192.168.1.0/24".to_string()),
     }
 
     let mut custom_rules = vec![
-        json!({
-            "type": "field",
-            "inboundTag": ["ts-bootstrap-in"],
-            "outboundTag": if tailscale_over_vpn { &primary_proxy_tag } else { "direct-out" }
-        }),
-        json!({
-            "type": "field",
-            "ip": ["100.64.0.0/10", "fd7a:115c:a1e0::/48", "192.168.1.0/24"],
-            "outboundTag": "tailscale-net"
-        }),
-        json!({
-            "type": "field",
-            "domain": ["domain:ts.net"],
-            "outboundTag": "tailscale-net"
-        }),
+        // 1) перехват DNS из tun (самый первый!)
+        json!({ "type": "field", "inboundTag": ["tun-driver"], "port": 53, "network": "udp", "outboundTag": "dns-out" }),
+        // 2) бутстрап tsnet
+        json!({ "type": "field", "inboundTag": ["ts-bootstrap-in"],
+                "outboundTag": if tailscale_over_vpn { &primary_proxy_tag } else { "direct-out" } }),
+        // 3) Tailscale + домашние подсети (до ru-direct, чтобы 192.168.0.0/16 не перехватил)
+        json!({ "type": "field", "ip": ts_ips, "outboundTag": "tailscale-net" }),
+        json!({ "type": "field", "domain": ["domain:ts.net"], "outboundTag": "tailscale-net" }),
     ];
 
     if ru_direct {
         custom_rules.push(json!({
             "type": "field",
-            "domain": ["domain:ru", "domain:su", "domain:xn--p1ai", "domain:yandex.net", "domain:yandex.com", "domain:vk.com", "domain:userapi.com", "domain:vk-cdn.net", "domain:mail.ru", "domain:sberbank.ru", "domain:tbank.ru", "domain:gosuslugi.ru", "regexp:.*\\.ru$"],
+            "domain": ["domain:ru", "domain:su", "domain:xn--p1ai", "domain:yandex.net", "domain:yandex.com",
+                       "domain:vk.com", "domain:userapi.com", "domain:vk-cdn.net", "domain:mail.ru",
+                       "domain:sberbank.ru", "domain:tbank.ru", "domain:gosuslugi.ru", "regexp:.*\\.ru$"],
             "outboundTag": "direct-out"
         }));
         custom_rules.push(json!({
@@ -524,16 +545,14 @@ fn build_combined_config(node: ServerNode, tailscale_over_vpn: bool, ru_direct: 
         merged.append(rules);
         *rules = merged;
     }
-
     config
 }
 
-#[cfg(target_os = "android")]
-#[cfg(target_os = "android")]
-static MAIN_ACTIVITY_CLASS: std::sync::OnceLock<jni::objects::GlobalRef> = std::sync::OnceLock::new();
-
 #[tauri::command]
-fn start_vpn(#[allow(unused_variables)] config_json: String, #[allow(unused_variables)] ts_auth_key: Option<String>) -> Result<(), String> {
+fn start_vpn(
+    #[allow(unused_variables)] config_json: String,
+    #[allow(unused_variables)] ts_auth_key: Option<String>,
+) -> Result<(), String> {
     #[cfg(target_os = "android")]
     {
         let ctx = ndk_context::android_context();
@@ -542,25 +561,16 @@ fn start_vpn(#[allow(unused_variables)] config_json: String, #[allow(unused_vari
         let mut env = vm
             .attach_current_thread()
             .map_err(|e| format!("Failed to attach thread: {e}"))?;
-        let activity = std::mem::ManuallyDrop::new(unsafe { jni::objects::JObject::from_raw(ctx.context().cast()) });
-
+        let activity = std::mem::ManuallyDrop::new(unsafe {
+            jni::objects::JObject::from_raw(ctx.context().cast())
+        });
         let class = env
             .find_class("com/gogik/tailhapp/MainActivity")
             .map_err(|e| format!("MainActivity not found: {e}"))?;
-
-        if MAIN_ACTIVITY_CLASS.get().is_none() {
-            if let Ok(global_cls) = env.new_global_ref(&class) {
-                let _ = MAIN_ACTIVITY_CLASS.set(global_cls);
-            }
-        }
-
-        let j_config = env
-            .new_string(&config_json)
-            .map_err(|e| format!("JNI new_string config error: {e}"))?;
+        let j_config = env.new_string(&config_json).map_err(|e| e.to_string())?;
         let j_ts_key = env
             .new_string(ts_auth_key.unwrap_or_default())
-            .map_err(|e| format!("JNI new_string ts_key error: {e}"))?;
-
+            .map_err(|e| e.to_string())?;
         env.call_static_method(
             &class,
             "startVpnFromRust",
@@ -571,13 +581,16 @@ fn start_vpn(#[allow(unused_variables)] config_json: String, #[allow(unused_vari
                 jni::objects::JValue::Object(&j_ts_key),
             ],
         )
-        .map_err(|e| format!("Failed to call MainActivity.startVpnFromRust: {e}"))?;
+        .map_err(|e| {
+            let _ = env.exception_clear();
+            format!("startVpnFromRust failed: {e}")
+        })?;
     }
     Ok(())
 }
 
 #[tauri::command]
-async fn stop_vpn() -> Result<(), String> {
+fn stop_vpn() -> Result<(), String> {
     #[cfg(target_os = "android")]
     {
         let ctx = ndk_context::android_context();
@@ -586,22 +599,19 @@ async fn stop_vpn() -> Result<(), String> {
         let mut env = vm
             .attach_current_thread()
             .map_err(|e| format!("Failed to attach thread: {e}"))?;
-        let context_obj = std::mem::ManuallyDrop::new(unsafe { jni::objects::JObject::from_raw(ctx.context().cast()) });
-
-        let global_cls = MAIN_ACTIVITY_CLASS
-            .get()
-            .ok_or_else(|| "MainActivity class ref not initialized".to_string())?;
-        let class_obj = global_cls.as_obj();
-        let class: &jni::objects::JClass = class_obj.into();
-
+        let context_obj = std::mem::ManuallyDrop::new(unsafe {
+            jni::objects::JObject::from_raw(ctx.context().cast())
+        });
+        let class = env
+            .find_class("com/gogik/tailhapp/MainActivity")
+            .map_err(|e| format!("MainActivity not found: {e}"))?;
         env.call_static_method(
-            class,
+            &class,
             "stopVpnFromRust",
             "(Landroid/content/Context;)V",
             &[jni::objects::JValue::Object(&*context_obj)],
         )
         .map_err(|e| {
-            let _ = env.exception_describe();
             let _ = env.exception_clear();
             format!("stopVpnFromRust failed: {e}")
         })?;
@@ -610,38 +620,47 @@ async fn stop_vpn() -> Result<(), String> {
 }
 
 #[tauri::command]
+fn get_ts_status() -> Result<String, String> {
+    #[cfg(target_os = "android")]
+    {
+        let ctx = ndk_context::android_context();
+        let vm = unsafe { jni::JavaVM::from_raw(ctx.vm().cast()) }.map_err(|e| e.to_string())?;
+        let mut env = vm.attach_current_thread().map_err(|e| e.to_string())?;
+        let class = env
+            .find_class("com/gogik/tailhapp/MainActivity")
+            .map_err(|e| e.to_string())?;
+        let res = env
+            .call_static_method(&class, "getTsStatusFromRust", "()Ljava/lang/String;", &[])
+            .map_err(|e| {
+                let _ = env.exception_clear();
+                e.to_string()
+            })?;
+        let obj = res.l().map_err(|e| e.to_string())?;
+        let jstr = jni::objects::JString::from(obj);
+        let s: String = env.get_string(&jstr).map_err(|e| e.to_string())?.into();
+        return Ok(s);
+    }
+    #[cfg(not(target_os = "android"))]
+    Ok(r#"{"state":"off","ip":"","error":""}"#.to_string())
+}
+
+#[tauri::command]
 fn get_vpn_status() -> Result<bool, String> {
     #[cfg(target_os = "android")]
     {
         let ctx = ndk_context::android_context();
-        let vm = unsafe { jni::JavaVM::from_raw(ctx.vm().cast()) }
-            .map_err(|e| format!("Failed to get JavaVM: {e}"))?;
-        let mut env = vm
-            .attach_current_thread()
-            .map_err(|e| format!("Failed to attach thread: {e}"))?;
-
-        let class = if let Some(global_cls) = MAIN_ACTIVITY_CLASS.get() {
-            let obj = global_cls.as_obj();
-            unsafe { jni::objects::JClass::from_raw(obj.as_raw()) }
-        } else {
-            env.find_class("com/gogik/tailhapp/MainActivity")
-                .map_err(|e| format!("MainActivity not found: {e}"))?
-        };
-
-        let res = env.call_static_method(
-            &class,
-            "isVpnRunningFromRust",
-            "()Z",
-            &[],
-        );
-        if MAIN_ACTIVITY_CLASS.get().is_some() {
-            std::mem::forget(class);
-        }
-        let val = res.map_err(|e| {
-            let _ = env.exception_clear();
-            format!("isVpnRunningFromRust failed: {e}")
-        })?;
-        return Ok(val.z().unwrap_or(false));
+        let vm = unsafe { jni::JavaVM::from_raw(ctx.vm().cast()) }.map_err(|e| e.to_string())?;
+        let mut env = vm.attach_current_thread().map_err(|e| e.to_string())?;
+        let class = env
+            .find_class("com/gogik/tailhapp/MainActivity")
+            .map_err(|e| e.to_string())?;
+        let res = env
+            .call_static_method(&class, "isVpnRunningFromRust", "()Z", &[])
+            .map_err(|e| {
+                let _ = env.exception_clear();
+                e.to_string()
+            })?;
+        return Ok(res.z().unwrap_or(false));
     }
     #[cfg(not(target_os = "android"))]
     Ok(false)
@@ -657,13 +676,37 @@ pub fn run() {
             build_combined_config,
             start_vpn,
             stop_vpn,
-            get_vpn_status
+            get_vpn_status,
+            get_ts_status,
+            open_lockdown_settings
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
 
-
-
-
-
+#[tauri::command]
+fn open_lockdown_settings() -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        let ctx = ndk_context::android_context();
+        let vm = unsafe { jni::JavaVM::from_raw(ctx.vm().cast()) }.map_err(|e| e.to_string())?;
+        let mut env = vm.attach_current_thread().map_err(|e| e.to_string())?;
+        let context_obj = std::mem::ManuallyDrop::new(unsafe {
+            jni::objects::JObject::from_raw(ctx.context().cast())
+        });
+        let class = env
+            .find_class("com/gogik/tailhapp/MainActivity")
+            .map_err(|e| e.to_string())?;
+        env.call_static_method(
+            &class,
+            "openLockdownSettingsFromRust",
+            "(Landroid/content/Context;)V",
+            &[jni::objects::JValue::Object(&*context_obj)],
+        )
+        .map_err(|e| {
+            let _ = env.exception_clear();
+            e.to_string()
+        })?;
+    }
+    Ok(())
+}

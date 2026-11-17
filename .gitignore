@@ -1,24 +1,33 @@
-# Logs
-logs
+# deps / build
+node_modules/
+dist/
+src-tauri/target/
+
+# android generated
+src-tauri/gen/android/.gradle/
+src-tauri/gen/android/build/
+src-tauri/gen/android/app/build/
+src-tauri/gen/android/buildSrc/build/
+src-tauri/gen/android/buildSrc/.gradle/
+src-tauri/gen/android/local.properties
+src-tauri/gen/android/app/src/main/jniLibs/
+src-tauri/gen/android/app/src/main/assets/
+src-tauri/gen/android/app/.cxx/
+
+# secrets - NEVER commit
+*.keystore
+*.jks
+keystore.properties
+
+# go build artifacts (rebuild via gomobile)
+src-tauri/go-core/netcore.aar
+src-tauri/go-core/netcore-sources.jar
+
+# debug junk
 *.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
-
-node_modules
-dist
-dist-ssr
-*.local
-
-# Editor directories and files
-.vscode/*
-!.vscode/extensions.json
-.idea
-.DS_Store
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
+*.bak
+*.bak[0-9]*
+*.bakP
+aligned.apk
+app-release-aligned.apk
+app-release-signed.apk

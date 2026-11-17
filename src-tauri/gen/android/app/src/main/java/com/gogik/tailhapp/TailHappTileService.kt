@@ -1,56 +1,48 @@
 package com.gogik.tailhapp
 
+import android.content.Context
 import android.content.Intent
-import android.net.VpnService
-import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
-import androidx.annotation.RequiresApi
+import androidx.core.content.ContextCompat
 
-@RequiresApi(Build.VERSION_CODES.N)
 class TailHappTileService : TileService() {
 
     override fun onStartListening() {
         super.onStartListening()
-        updateTileState()
+        updateTile()
     }
 
     override fun onClick() {
         super.onClick()
         if (TailHappVpnService.isRunning) {
-            TailHappVpnService.stopNow(this)
-            qsTile?.apply {
-                state = Tile.STATE_INACTIVE
-                subtitle = "Отключено"
-                updateTile()
+            val i = Intent(this, TailHappVpnService::class.java).apply {
+                action = TailHappVpnService.ACTION_STOP
             }
+            startService(i)
         } else {
-            // Если права VPN ещё не выданы или конфиг не сохранён — открываем приложение
-            if (VpnService.prepare(this) != null || !TailHappVpnService.startLastProfile(this)) {
-                val launchIntent = Intent(this, MainActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val prefs = getSharedPreferences(TailHappVpnService.PREFS, Context.MODE_PRIVATE)
+            val cfg = prefs.getString(TailHappVpnService.PREF_LAST_CONFIG, null)
+            if (cfg != null) {
+                val i = Intent(this, TailHappVpnService::class.java).apply {
+                    action = TailHappVpnService.ACTION_START
+                    putExtra(TailHappVpnService.EXTRA_CONFIG, cfg)
+                    putExtra(TailHappVpnService.EXTRA_TS_KEY,
+                        prefs.getString(TailHappVpnService.PREF_LAST_KEY, "") ?: "")
                 }
-                startActivityAndCollapse(launchIntent)
-                return
-            }
-            qsTile?.apply {
-                state = Tile.STATE_ACTIVE
-                subtitle = "Подключено"
-                updateTile()
+                ContextCompat.startForegroundService(this, i)
             }
         }
+        // state settles asynchronously; refresh shortly after
+        Handler(Looper.getMainLooper()).postDelayed({ updateTile() }, 1200)
     }
 
-    private fun updateTileState() {
-        qsTile?.apply {
-            if (TailHappVpnService.isRunning) {
-                state = Tile.STATE_ACTIVE
-                subtitle = "Подключено"
-            } else {
-                state = Tile.STATE_INACTIVE
-                subtitle = "Отключено"
-            }
-            updateTile()
-        }
+    private fun updateTile() {
+        val tile = qsTile ?: return
+        tile.state = if (TailHappVpnService.isRunning) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+        tile.label = "GOG NET-01"
+        tile.updateTile()
     }
 }

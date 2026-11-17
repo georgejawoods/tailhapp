@@ -36,7 +36,7 @@
         height: 100vh;
         display: flex;
         flex-direction: column;
-        padding: 10px;
+        padding: calc(env(safe-area-inset-top, 0px) + 2px) 10px calc(env(safe-area-inset-bottom, 0px) + 10px);
         gap: 8px;
         overflow: hidden;
       }
@@ -129,7 +129,7 @@
       /* 02 // ROUTING & TAILSCALE CONTROLS */
       .controls-grid {
         display: grid;
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: 1fr 1fr 1fr;
         gap: 6px;
         padding: 8px;
       }
@@ -137,7 +137,7 @@
         background: var(--bg-item);
         border: 1px solid var(--border);
         color: var(--text-mid);
-        padding: 8px 6px;
+        padding: 6px 4px;
         font-size: 10px;
         text-align: center;
         cursor: pointer;
@@ -164,7 +164,7 @@
         background: var(--bg-item);
         border: 1px solid var(--border);
         color: var(--text-mid);
-        padding: 6px 8px;
+        padding: 4px 8px;
         font-size: 10px;
         cursor: pointer;
         text-align: left;
@@ -266,7 +266,7 @@
         display: flex;
         justify-content: space-between;
         align-items: center;
-        padding: 10px;
+        padding: calc(env(safe-area-inset-top, 0px) + 2px) 10px calc(env(safe-area-inset-bottom, 0px) + 10px);
         border-bottom: 1px solid var(--border);
         cursor: pointer;
       }
@@ -283,7 +283,7 @@
       .node-idx { font-size: 10px; color: var(--text-low); flex-shrink: 0; }
       .node-row.selected .node-idx { color: var(--red); font-weight: 700; }
       .node-title {
-        font-size: 12px;
+        font-size: 11px;
         font-weight: 600;
         color: var(--text-hi);
         white-space: nowrap;
@@ -294,6 +294,27 @@
       .node-ping { font-size: 10px; color: var(--red); flex-shrink: 0; margin-left: 8px; }
       .act-link { color: var(--red); cursor: pointer; font-weight: 700; }
       .header-actions { display: flex; gap: 10px; }
+
+      /* compact-rows-fix */
+      .node-list { display: block !important; }
+      .node-row {
+        flex: 0 0 auto !important;
+        height: auto !important;
+        min-height: 0 !important;
+        padding: 7px 10px !important;
+      }
+      .node-title { font-size: 11px; }
+      .node-proto { font-size: 9px; margin-top: 1px; }
+
+      /* vst-nowrap-fix */
+      .vst-btn {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-size: 9px;
+        padding: 7px 4px;
+        letter-spacing: 0.2px;
+      }
     </style>
   </head>
   <body>
@@ -325,8 +346,9 @@
         <span>TUN: 127.0.0.1:1055</span>
       </div>
       <div class="controls-grid">
-        <button class="vst-btn active" id="btn-ts-wl">[ TS // WL-BYPASS ]</button>
-        <button class="vst-btn active" id="btn-ru-direct">[ GEO // RU-DIRECT ]</button>
+        <button class="vst-btn active" id="btn-ts-wl">[ TS // WL ]</button>
+        <button class="vst-btn active" id="btn-ru-direct">[ GEO // RU ]</button>
+        <button class="vst-btn" id="btn-lockdown">[ KS ]</button>
       </div>
     </div>
 
@@ -348,6 +370,11 @@
           placeholder="https://... или vless://..."
         />
         <button class="import-submit" id="import-submit-btn">[ ADD ]</button>
+      </div>
+
+      <div class="import-drawer" id="tskey-drawer">
+        <input type="password" class="import-input" id="tskey-input" placeholder="tskey-auth-..." />
+        <button class="import-submit" id="tskey-save-btn">[ SAVE ]</button>
       </div>
 
       <div class="quota-bar-wrap" id="quota-section" style="display:none">

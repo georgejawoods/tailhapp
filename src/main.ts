@@ -80,6 +80,14 @@ const protoHeader = document.getElementById("active-proto-header")!;
 const importDrawer = document.getElementById("import-drawer")!;
 const importInput = document.getElementById("import-url-input") as HTMLInputElement;
 const importSubmitBtn = document.getElementById("import-submit-btn")!;
+const tsKeyDrawer = document.getElementById("tskey-drawer")!;
+const tsKeyInput = document.getElementById("tskey-input") as HTMLInputElement;
+
+document.getElementById("tskey-save-btn")!.onclick = () => {
+  saveTsKey(tsKeyInput.value);
+  tsKeyDrawer.classList.remove("open");
+  renderAll();
+};
 
 function applyConnectionUiState(active: boolean) {
   isConnected = active;
@@ -120,6 +128,36 @@ async function syncNativeVpnStatus() {
   } catch {
     // ignore on desktop
   }
+  try {
+    const raw = await invoke<string>("get_ts_status");
+    const st = JSON.parse(raw) as { state: string; ip: string; error: string };
+    const label = document.getElementById("ts-ip-label")!;
+    let text: string;
+    let color = "#ededf0";
+    if (st.state === "running" && st.ip) {
+      text = st.ip;
+      color = "#7ddb8a";
+    } else if (st.state === "warmup") {
+      text = "WARMING...";
+      color = "#e5b93d";
+    } else if (st.state === "login") {
+      text = "LOGIN...";
+      color = "#e5b93d";
+    } else if (st.state === "starting") {
+      text = "STARTING...";
+      color = "#e5b93d";
+    } else if (st.state === "error") {
+      text = "TS ERROR";
+      color = "#e53d3d";
+    } else {
+      text = st.state.toUpperCase();
+    }
+    label.textContent = text;
+    label.style.color = color;
+    label.title = st.error || "";
+  } catch {
+    // ignore on desktop
+  }
 }
 
 function currentSub(): Subscription | null {
@@ -156,14 +194,10 @@ function renderAll() {
   tsKeyBtn.textContent = hasTsKey ? "[ TS-KEY: OK ]" : "[ + TS-KEY ]";
   tsKeyBtn.title = "Задать Tailscale Auth Key для подсети 192.168.1.0/24";
   tsKeyBtn.onclick = () => {
-    const current = getSavedTsKey();
-    const entered = prompt(
-      "Вставь Tailscale Auth Key (tskey-auth-...) для доступа к 192.168.1.0/24:",
-      current
-    );
-    if (entered !== null) {
-      saveTsKey(entered);
-      renderAll();
+    tsKeyDrawer.classList.toggle("open");
+    if (tsKeyDrawer.classList.contains("open")) {
+      tsKeyInput.value = getSavedTsKey();
+      tsKeyInput.focus();
     }
   };
   subTabsEl.appendChild(tsKeyBtn);
@@ -312,16 +346,16 @@ document.getElementById("btn-ts-wl")!.onclick = (e) => {
   tsOverVpn = !tsOverVpn;
   (e.currentTarget as HTMLElement).classList.toggle("active", tsOverVpn);
   (e.currentTarget as HTMLElement).textContent = tsOverVpn
-    ? "[ TS // WL-BYPASS ]"
-    : "[ TS // DIRECT P2P ]";
+    ? "[ TS // WL ]"
+    : "[ TS // P2P ]";
 };
 
 document.getElementById("btn-ru-direct")!.onclick = (e) => {
   ruDirect = !ruDirect;
   (e.currentTarget as HTMLElement).classList.toggle("active", ruDirect);
   (e.currentTarget as HTMLElement).textContent = ruDirect
-    ? "[ GEO // RU-DIRECT ]"
-    : "[ GEO // GLOBAL VPN ]";
+    ? "[ GEO // RU ]"
+    : "[ GEO // ALL ]";
 };
 
 engageBtn.onclick = async () => {
@@ -338,6 +372,7 @@ engageBtn.onclick = async () => {
       node,
       tailscaleOverVpn: tsOverVpn,
       ruDirect,
+      tsSubnets: ["192.168.1.0/24"],
     });
     const savedKey = getSavedTsKey();
     await invoke("start_vpn", {
@@ -348,6 +383,20 @@ engageBtn.onclick = async () => {
   } else {
     await invoke("stop_vpn");
     applyConnectionUiState(false);
+  }
+};
+
+document.getElementById("btn-lockdown")!.onclick = async () => {
+  try {
+    await invoke("open_lockdown_settings");
+    alert(
+      "В настройках VPN включи:\n" +
+      "1) Always-on VPN (Постоянный VPN) для tailhapp\n" +
+      "2) Block connections without VPN (Блокировать подключения без VPN)\n\n" +
+      "Это системный kill-switch: при падении приложения трафик никуда не пойдёт."
+    );
+  } catch (err) {
+    alert("Не удалось открыть настройки: " + err);
   }
 };
 
