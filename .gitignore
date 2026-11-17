@@ -28,6 +28,9 @@ src-tauri/go-core/netcore-sources.jar
 *.bak
 *.bak[0-9]*
 *.bakP
+*.ps1
 aligned.apk
 app-release-aligned.apk
 app-release-signed.apk
+# local patch/build scripts
+*.ps1
