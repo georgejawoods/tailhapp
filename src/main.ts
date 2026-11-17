@@ -58,9 +58,20 @@ function saveSubscriptions() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(subscriptions));
 }
 
+const LAST_SEL_KEY = "gog_net01_last_selection_v1";
 let subscriptions: Subscription[] = loadSavedSubscriptions();
 let activeSubIdx = 0;
-let selectedNodeId: string | null = subscriptions[0]?.servers[0]?.id ?? null;
+let selectedNodeId: string | null = null;
+try {
+  const saved = JSON.parse(localStorage.getItem(LAST_SEL_KEY) || "{}");
+  if (typeof saved.subIdx === "number" && saved.subIdx < subscriptions.length) {
+    activeSubIdx = saved.subIdx;
+  }
+  if (typeof saved.nodeId === "string") selectedNodeId = saved.nodeId;
+} catch { /* ignore */ }
+if (!selectedNodeId || !subscriptions[activeSubIdx]?.servers.some((s) => s.id === selectedNodeId)) {
+  selectedNodeId = subscriptions[activeSubIdx]?.servers[0]?.id ?? null;
+}
 
 let isConnected = false;
 let tsOverVpn = true;
@@ -171,6 +182,7 @@ function currentNode(): ServerNode | null {
 }
 
 function renderAll() {
+  localStorage.setItem(LAST_SEL_KEY, JSON.stringify({ subIdx: activeSubIdx, nodeId: selectedNodeId }));
   const sub = currentSub();
   const node = currentNode();
 

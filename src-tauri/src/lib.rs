@@ -644,6 +644,34 @@ fn get_ts_status() -> Result<String, String> {
     Ok(r#"{"state":"off","ip":"","error":""}"#.to_string())
 }
 
+#[cfg(target_os = "android")]
+fn load_main_activity_class<'a>(
+    env: &mut jni::JNIEnv<'a>,
+    context: &jni::objects::JObject<'a>,
+) -> Result<jni::objects::JClass<'a>, String> {
+    // FindClass from attached native threads uses the system classloader and
+    // cannot see app classes. The app's own ClassLoader always can.
+    let loader = env
+        .call_method(context, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])
+        .map_err(|e| { let _ = env.exception_clear(); e.to_string() })?
+        .l()
+        .map_err(|e| e.to_string())?;
+    let name = env
+        .new_string("com.gogik.tailhapp.MainActivity")
+        .map_err(|e| e.to_string())?;
+    let cls = env
+        .call_method(
+            &loader,
+            "loadClass",
+            "(Ljava/lang/String;)Ljava/lang/Class;",
+            &[jni::objects::JValue::Object(&name)],
+        )
+        .map_err(|e| { let _ = env.exception_clear(); e.to_string() })?
+        .l()
+        .map_err(|e| e.to_string())?;
+    Ok(jni::objects::JClass::from(cls))
+}
+
 #[tauri::command]
 fn get_vpn_status() -> Result<bool, String> {
     #[cfg(target_os = "android")]
@@ -651,20 +679,19 @@ fn get_vpn_status() -> Result<bool, String> {
         let ctx = ndk_context::android_context();
         let vm = unsafe { jni::JavaVM::from_raw(ctx.vm().cast()) }.map_err(|e| e.to_string())?;
         let mut env = vm.attach_current_thread().map_err(|e| e.to_string())?;
-        let class = env
-            .find_class("com/gogik/tailhapp/MainActivity")
-            .map_err(|e| e.to_string())?;
+        let context_obj = std::mem::ManuallyDrop::new(unsafe {
+            jni::objects::JObject::from_raw(ctx.context().cast())
+        });
+        let class = load_main_activity_class(&mut env, &context_obj)?;
         let res = env
             .call_static_method(&class, "isVpnRunningFromRust", "()Z", &[])
-            .map_err(|e| {
-                let _ = env.exception_clear();
-                e.to_string()
-            })?;
+            .map_err(|e| { let _ = env.exception_clear(); e.to_string() })?;
         return Ok(res.z().unwrap_or(false));
     }
     #[cfg(not(target_os = "android"))]
     Ok(false)
 }
+
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
